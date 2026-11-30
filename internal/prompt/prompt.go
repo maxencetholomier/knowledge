@@ -7,15 +7,15 @@ import (
 	"strings"
 )
 
-func Confirm(question string) (bool, error) {
-	fmt.Printf("%s (y/N): ", question)
+var reader = bufio.NewReader(os.Stdin)
 
-	reader := bufio.NewReader(os.Stdin)
+func Ask(question, choices string) (string, error) {
+	fmt.Printf("%s (%s): ", question, choices)
+
 	line, err := reader.ReadString('\n')
 	if err != nil {
-		return false, fmt.Errorf("failed to read input: %w", err)
+		return "", fmt.Errorf("failed to read input: %w", err)
 	}
 
-	line = strings.TrimSpace(line)
-	return line == "y" || line == "Y", nil
+	return strings.ToLower(strings.TrimSpace(line)), nil
 }

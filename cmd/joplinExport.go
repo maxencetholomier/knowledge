@@ -40,12 +40,9 @@ var joplinExportCmd = &cobra.Command{
 			return err
 		}
 
-		confirmed, err := confirmExport(notes, notebookName)
-		if err != nil {
+		notes, err = selectNotesToExport(notes, notebookName)
+		if err != nil || len(notes) == 0 {
 			return err
-		}
-		if !confirmed {
-			return nil
 		}
 
 		return exportNotesToJoplin(notes, notebookId)
@@ -97,10 +94,10 @@ func printExportSummary(notes []localNoteToExport, noteErrors, resourceErrors []
 	}
 }
 
-func confirmExport(notes []localNoteToExport, notebookName string) (bool, error) {
+func selectNotesToExport(notes []localNoteToExport, notebookName string) ([]localNoteToExport, error) {
 	if len(notes) == 0 {
 		fmt.Println("No notes to export - all local notes are already in Joplin.")
-		return false, nil
+		return nil, nil
 	}
 
 	if notebookName != "" {
@@ -109,24 +106,24 @@ func confirmExport(notes []localNoteToExport, notebookName string) (bool, error)
 		fmt.Printf("Will export %d notes to Joplin default location:\n", len(notes))
 	}
 
+	var lines []string
 	for _, note := range notes {
 		if note.title != "" {
-			fmt.Printf("  • %s - %s\n", note.timestamp, note.title)
+			lines = append(lines, note.timestamp+" - "+note.title)
 		} else {
-			fmt.Printf("  • %s\n", note.timestamp)
+			lines = append(lines, note.timestamp)
 		}
 	}
 
-	confirmed, err := confirm("Proceed with export?")
+	printBullets(lines)
+	selected, err := selectItems("Proceed with export?", notes, lines)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	if !confirmed {
+	if len(selected) == 0 {
 		fmt.Println("Export cancelled.")
-		return false, nil
 	}
-
-	return true, nil
+	return selected, nil
 }
 
 func collectNotesToExport(notebookId string) ([]localNoteToExport, error) {

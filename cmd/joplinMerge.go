@@ -72,12 +72,9 @@ data loss may occur as the older version will be replaced by the newer one.`,
 			return nil
 		}
 
-		confirmed, err := confirmMerge(mergeActions, notebookName)
-		if err != nil {
+		mergeActions, err = selectMergeActions(mergeActions, notebookName)
+		if err != nil || len(mergeActions) == 0 {
 			return err
-		}
-		if !confirmed {
-			return nil
 		}
 
 		return applyMergeActions(mergeActions, notebookId)
@@ -199,7 +196,15 @@ func printMergeAction(action mergeAction) {
 	}
 }
 
-func confirmMerge(mergeActions []mergeAction, notebookName string) (bool, error) {
+func mergeLine(action mergeAction) string {
+	direction := "push to Joplin"
+	if action.action == merge.Pull {
+		direction = "pull from Joplin"
+	}
+	return action.fileName[:14] + " - " + action.joplinTitle + " (" + direction + ")"
+}
+
+func selectMergeActions(mergeActions []mergeAction, notebookName string) ([]mergeAction, error) {
 	fmt.Printf("Will synchronize %d notes:\n", len(mergeActions))
 
 	pullCount := 0
@@ -219,16 +224,18 @@ func confirmMerge(mergeActions []mergeAction, notebookName string) (bool, error)
 		fmt.Printf("Notes pushed to Joplin will be moved to notebook '%s'\n", notebookName)
 	}
 
-	confirmed, err := confirm("Proceed with synchronization?")
+	var lines []string
+	for _, action := range mergeActions {
+		lines = append(lines, mergeLine(action))
+	}
+	selected, err := selectItems("Proceed with synchronization?", mergeActions, lines)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	if !confirmed {
+	if len(selected) == 0 {
 		fmt.Println("Synchronization cancelled.")
-		return false, nil
 	}
-
-	return true, nil
+	return selected, nil
 }
 
 func init() {

@@ -91,8 +91,9 @@ Anki notes without a local file are left to 'kl anki import'. Anki must be close
 			return nil
 		}
 
-		if !confirmAnkiMerge(actions) {
-			return nil
+		actions, err = selectAnkiMergeActions(actions)
+		if err != nil || len(actions) == 0 {
+			return err
 		}
 
 		return applyAnkiMergeActions(actions, deckFiles)
@@ -150,7 +151,7 @@ func getAnkiMergeActions(
 	return actions, pending, nil
 }
 
-func confirmAnkiMerge(actions []ankiMergeAction) bool {
+func selectAnkiMergeActions(actions []ankiMergeAction) ([]ankiMergeAction, error) {
 	fmt.Printf("Will synchronize %d note(s):\n", len(actions))
 
 	pullCount, pushCount := 0, 0
@@ -176,12 +177,44 @@ func confirmAnkiMerge(actions []ankiMergeAction) bool {
 
 	fmt.Printf("\nSummary: %d note(s) to pull from Anki, %d note(s) to push to Anki\n", pullCount, pushCount)
 
-	confirmed, err := confirm("Proceed with synchronization?")
-	if err != nil || !confirmed {
-		fmt.Println("Synchronization cancelled.")
-		return false
+	var lines []string
+	for _, action := range actions {
+		lines = append(lines, ankiMergeLine(action))
 	}
-	return true
+	selected, err := selectItems("Proceed with synchronization?", actions, lines)
+	if err != nil {
+		return nil, err
+	}
+	if len(selected) == 0 {
+		fmt.Println("Synchronization cancelled.")
+		return nil, nil
+	}
+	return selected, checkSkippedInPushedDecks(actions, selected)
+}
+
+func ankiMergeLine(action ankiMergeAction) string {
+	direction := "push to Anki"
+	if action.action == merge.Pull {
+		direction = "pull from Anki"
+	}
+	return fmt.Sprintf("%s - %s (%s, deck: %s)", action.fileName[:14], action.title, direction, action.deck)
+}
+
+func checkSkippedInPushedDecks(actions, selected []ankiMergeAction) error {
+	pushedDecks := make(map[string]bool)
+	selectedFiles := make(map[string]bool)
+	for _, action := range selected {
+		selectedFiles[action.fileName] = true
+		if action.action == merge.Push {
+			pushedDecks[action.deck] = true
+		}
+	}
+	for _, action := range actions {
+		if !selectedFiles[action.fileName] && pushedDecks[action.deck] {
+			return fmt.Errorf("deck '%s' is pushed as a whole, so %s cannot be skipped", action.deck, action.fileName[:14])
+		}
+	}
+	return nil
 }
 
 func applyAnkiMergeActions(actions []ankiMergeAction, deckFiles []deckFile) error {

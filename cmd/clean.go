@@ -51,13 +51,11 @@ Also clean the anki_export_* deck files:
 			return nil
 		}
 
-		displayFilesToClean(emptyNotes, unlinkedImages, deckCleanups)
-
-		confirmed, err := confirm("Do you want to apply this cleanup?")
+		emptyNotes, unlinkedImages, deckCleanups, err = selectFilesToClean(emptyNotes, unlinkedImages, deckCleanups)
 		if err != nil {
 			return err
 		}
-		if !confirmed {
+		if len(emptyNotes)+len(unlinkedImages)+len(deckCleanups) == 0 {
 			fmt.Println("Cleanup cancelled.")
 			return nil
 		}
@@ -116,26 +114,67 @@ func applyDeckCleanups(cleanups []deckCleanup) error {
 	return nil
 }
 
-func displayFilesToClean(emptyNotes, unlinkedImages []string, cleanups []deckCleanup) {
+type cleanItem struct {
+	kind string
+	name string
+}
+
+func selectFilesToClean(
+	emptyNotes, unlinkedImages []string, cleanups []deckCleanup,
+) ([]string, []string, []deckCleanup, error) {
 	fmt.Printf("Found %d empty notes and %d unlinked images:\n", len(emptyNotes), len(unlinkedImages))
 
+	var items []cleanItem
+	var lines []string
+	add := func(kind, name, line string) {
+		items = append(items, cleanItem{kind, name})
+		lines = append(lines, line)
+	}
 	for _, note := range emptyNotes {
-		fmt.Printf("  Empty note: %s\n", note)
+		add("note", note, "Empty note: "+note)
 	}
-
 	for _, image := range unlinkedImages {
-		fmt.Printf("  Unlinked image: %s\n", image)
+		add("image", image, "Unlinked image: "+image)
+	}
+	for _, cleanup := range cleanups {
+		name := cleanup.Deck.Name
+		if len(cleanup.Removed) == 0 {
+			add("deck", name, "Deck to normalize: "+name)
+		} else {
+			add("deck", name, fmt.Sprintf("Stale deck entries: %s (deck: %s)", strings.Join(cleanup.Removed, ", "), name))
+		}
+	}
+	printBullets(lines)
+
+	selected, err := selectItems("Do you want to apply this cleanup?", items, lines)
+	if err != nil || len(selected) == len(items) {
+		return emptyNotes, unlinkedImages, cleanups, err
 	}
 
-	for _, cleanup := range cleanups {
-		if len(cleanup.Removed) == 0 {
-			fmt.Printf("  Deck to normalize: %s\n", cleanup.Deck.Name)
-			continue
-		}
-		for _, entry := range cleanup.Removed {
-			fmt.Printf("  Stale deck entry: %s (deck: %s)\n", entry, cleanup.Deck.Name)
+	var notes, images []string
+	decks := make(map[string]bool)
+	for _, item := range selected {
+		switch item.kind {
+		case "note":
+			notes = append(notes, item.name)
+		case "image":
+			images = append(images, item.name)
+		case "deck":
+			decks[item.name] = true
 		}
 	}
+
+	recomputed, err := findDeckCleanups(notes)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	var keptCleanups []deckCleanup
+	for _, cleanup := range recomputed {
+		if decks[cleanup.Deck.Name] {
+			keptCleanups = append(keptCleanups, cleanup)
+		}
+	}
+	return notes, images, keptCleanups, nil
 }
 
 func deleteFiles(emptyNotes, unlinkedImages []string) error {

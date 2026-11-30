@@ -121,3 +121,34 @@ func EnsureDir(dir string) error {
 	}
 	return nil
 }
+
+func EditLines(lines []string) ([]string, error) {
+	file, err := os.CreateTemp("", "kl-select-*.txt")
+	if err != nil {
+		return nil, err
+	}
+	defer os.Remove(file.Name())
+
+	_, err = file.WriteString(strings.Join(lines, "\n") + "\n")
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	Edit(file.Name())
+
+	content, err := os.ReadFile(file.Name())
+	if err != nil {
+		return nil, err
+	}
+
+	var kept []string
+	for _, line := range strings.Split(string(content), "\n") {
+		if strings.TrimSpace(line) != "" {
+			kept = append(kept, line)
+		}
+	}
+	return kept, nil
+}

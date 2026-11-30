@@ -237,16 +237,21 @@ func pruneAnkiDecks(collectionPath string, specs []anki.DeckSpec) error {
 	}
 
 	fmt.Printf("\nFound %d Anki note(s) without a local note:\n", len(orphans))
-	noteIDs := make([]int64, 0, len(orphans))
+	var lines []string
 	for _, orphan := range orphans {
-		fmt.Printf("  • %s — %s (deck: %s)\n", orphan.Timestamp, orphan.Front, orphan.Deck)
-		noteIDs = append(noteIDs, orphan.ID)
+		lines = append(lines, fmt.Sprintf("%s — %s (deck: %s)", orphan.Timestamp, orphan.Front, orphan.Deck))
 	}
+	printBullets(lines)
 
-	confirmed, err := confirm("Do you want to remove these notes from Anki?")
-	if err != nil || !confirmed {
+	orphans, err = selectItems("Do you want to remove these notes from Anki?", orphans, lines)
+	if err != nil || len(orphans) == 0 {
 		fmt.Println("Orphan notes kept.")
 		return nil
+	}
+
+	noteIDs := make([]int64, 0, len(orphans))
+	for _, orphan := range orphans {
+		noteIDs = append(noteIDs, orphan.ID)
 	}
 
 	if err := anki.RemoveNotes(collectionPath, noteIDs); err != nil {

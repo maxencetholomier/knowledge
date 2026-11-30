@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"os"
 	"runtime/debug"
+	"strings"
 
 	"github.com/maxencetholomier/knowledge/internal/config"
+	"github.com/maxencetholomier/knowledge/internal/files"
 	"github.com/maxencetholomier/knowledge/internal/prompt"
 	"github.com/maxencetholomier/knowledge/internal/ui"
 	"github.com/spf13/cobra"
@@ -65,11 +67,55 @@ func fzfConfig() *ui.FzfConfig {
 	return &ui.FzfConfig{Command: FzfEnv, Options: options, BaseDir: DirZet}
 }
 
-func confirm(question string) (bool, error) {
-	if AssumeYes {
-		return true, nil
+func printBullets(lines []string) {
+	for _, line := range lines {
+		fmt.Printf("  • %s\n", line)
 	}
-	return prompt.Confirm(question)
+}
+
+func selectItems[T any](question string, items []T, lines []string) ([]T, error) {
+	if AssumeYes {
+		return items, nil
+	}
+	for {
+		answer, err := prompt.Ask(question, "y/N/e")
+		if err != nil {
+			return nil, err
+		}
+		switch answer {
+		case "y":
+			return items, nil
+		case "e":
+			kept, err := files.EditLines(lines)
+			if err != nil {
+				return nil, err
+			}
+			items, lines = keepLines(items, lines, kept)
+			if len(items) == 0 {
+				return nil, nil
+			}
+			fmt.Printf("\nSelected %d entries:\n", len(lines))
+			printBullets(lines)
+		default:
+			return nil, nil
+		}
+	}
+}
+
+func keepLines[T any](items []T, lines, kept []string) ([]T, []string) {
+	keptSet := make(map[string]bool, len(kept))
+	for _, line := range kept {
+		keptSet[strings.TrimSpace(line)] = true
+	}
+	var keptItems []T
+	var keptLines []string
+	for i, line := range lines {
+		if keptSet[strings.TrimSpace(line)] {
+			keptItems = append(keptItems, items[i])
+			keptLines = append(keptLines, line)
+		}
+	}
+	return keptItems, keptLines
 }
 
 func version() string {

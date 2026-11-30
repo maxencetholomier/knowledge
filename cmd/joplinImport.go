@@ -40,14 +40,12 @@ var joplinImportCmd = &cobra.Command{
 			return err
 		}
 
-		notesToImport := collectNotesToImport(joplinNotes)
-
-		confirmed, err := confirmImport(notesToImport, notebookName)
+		notesToImport, err := selectNotesToImport(collectNotesToImport(joplinNotes), notebookName)
 		if err != nil {
 			return err
 		}
 		var importErr error
-		if confirmed {
+		if len(notesToImport) > 0 {
 			importErr = errors.Join(downloadResources(notesToImport), writeNotesToFiles(notesToImport))
 		}
 
@@ -55,11 +53,11 @@ var joplinImportCmd = &cobra.Command{
 		if err != nil {
 			return errors.Join(importErr, err)
 		}
-		confirmed, err = confirmDeleteLocal(notesToDelete)
+		notesToDelete, err = selectLocalNotesToDelete(notesToDelete)
 		if err != nil {
 			return errors.Join(importErr, err)
 		}
-		if confirmed {
+		if len(notesToDelete) > 0 {
 			return errors.Join(importErr, deleteLocalNotes(notesToDelete))
 		}
 
@@ -98,10 +96,10 @@ func writeNotesToFiles(notesToImport []localNote) error {
 	return batchError(failed, len(notesToImport), "note imports")
 }
 
-func confirmImport(notesToImport []localNote, notebookName string) (bool, error) {
+func selectNotesToImport(notesToImport []localNote, notebookName string) ([]localNote, error) {
 	if len(notesToImport) == 0 {
 		fmt.Println("No new notes to import from Joplin.")
-		return false, nil
+		return nil, nil
 	}
 
 	if notebookName != "" {
@@ -110,25 +108,25 @@ func confirmImport(notesToImport []localNote, notebookName string) (bool, error)
 		fmt.Printf("Will import %d new notes from Joplin:\n", len(notesToImport))
 	}
 
+	var lines []string
 	for _, note := range notesToImport {
 		timestamp := strings.TrimSuffix(note.fileName, ".md")
 		if note.title != "" {
-			fmt.Printf("  • %s - %s\n", timestamp, note.title)
+			lines = append(lines, timestamp+" - "+note.title)
 		} else {
-			fmt.Printf("  • %s (no title)\n", timestamp)
+			lines = append(lines, timestamp+" (no title)")
 		}
 	}
 
-	confirmed, err := confirm("Proceed with import?")
+	printBullets(lines)
+	selected, err := selectItems("Proceed with import?", notesToImport, lines)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	if !confirmed {
+	if len(selected) == 0 {
 		fmt.Println("Import cancelled.")
-		return false, nil
 	}
-
-	return true, nil
+	return selected, nil
 }
 
 func collectNotesToImport(notes []joplin.Note) []localNote {
@@ -180,26 +178,27 @@ func collectLocalNotesInJoplinTrash() ([]localNote, error) {
 	return result, nil
 }
 
-func confirmDeleteLocal(notes []localNote) (bool, error) {
+func selectLocalNotesToDelete(notes []localNote) ([]localNote, error) {
 	if len(notes) == 0 {
 		fmt.Println("No local notes to delete.")
-		return false, nil
+		return nil, nil
 	}
 
 	fmt.Printf("\nFound %d local note(s) deleted in Joplin:\n", len(notes))
+	var lines []string
 	for _, note := range notes {
-		timestamp := strings.TrimSuffix(note.fileName, ".md")
-		fmt.Printf("  • %s - %s\n", timestamp, note.title)
+		lines = append(lines, strings.TrimSuffix(note.fileName, ".md")+" - "+note.title)
 	}
+	printBullets(lines)
 
-	confirmed, err := confirm("Delete these local notes?")
+	selected, err := selectItems("Delete these local notes?", notes, lines)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	if !confirmed {
+	if len(selected) == 0 {
 		fmt.Println("Local deletion cancelled.")
 	}
-	return confirmed, nil
+	return selected, nil
 }
 
 func deleteLocalNotes(notes []localNote) error {

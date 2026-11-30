@@ -31,13 +31,9 @@ var joplinCleanCmd = &cobra.Command{
 
 		notesToDelete := collectNotesToDelete(joplinNotes, localTimestamps)
 
-		confirmed, err := confirmCleaning(notesToDelete)
-		if err != nil {
+		notesToDelete, err = selectNotesToClean(notesToDelete)
+		if err != nil || len(notesToDelete) == 0 {
 			return err
-		}
-
-		if !confirmed {
-			return nil
 		}
 
 		return deleteJoplinNotes(notesToDelete)
@@ -66,39 +62,41 @@ func deleteJoplinNotes(notes []joplin.Note) error {
 	return nil
 }
 
-func confirmCleaning(notes []joplin.Note) (bool, error) {
+func selectNotesToClean(notes []joplin.Note) ([]joplin.Note, error) {
 	if len(notes) == 0 {
 		fmt.Println("No notes to clean from Joplin.")
-		return false, nil
+		return nil, nil
 	}
 
 	fmt.Printf("Found %d notes in Joplin that are not present locally:\n", len(notes))
+	var lines []string
 	for _, note := range notes {
-		filename := joplin.IdToFilename(note.ID)
-		if filename != "" {
-			timestamp := strings.Split(filename, ".")[0]
-			if note.Title != "" {
-				fmt.Printf("  • %s - %s\n", timestamp, note.Title)
-			} else {
-				fmt.Printf("  • %s (no title)\n", timestamp)
-			}
-		} else {
-			if note.Title != "" {
-				fmt.Printf("  • %s (unrecognized ID format)\n", note.Title)
-			} else {
-				fmt.Printf("  • (no title, unrecognized ID format)\n")
-			}
-		}
+		lines = append(lines, cleanLine(note))
 	}
+	printBullets(lines)
 
-	confirmed, err := confirm("Do you want to delete these notes from Joplin?")
+	selected, err := selectItems("Do you want to delete these notes from Joplin?", notes, lines)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	if !confirmed {
+	if len(selected) == 0 {
 		fmt.Println("Operation cancelled.")
 	}
-	return confirmed, nil
+	return selected, nil
+}
+
+func cleanLine(note joplin.Note) string {
+	filename := joplin.IdToFilename(note.ID)
+	switch {
+	case filename != "" && note.Title != "":
+		return strings.Split(filename, ".")[0] + " - " + note.Title
+	case filename != "":
+		return strings.Split(filename, ".")[0] + " (no title)"
+	case note.Title != "":
+		return note.Title + " (unrecognized ID format)"
+	default:
+		return note.ID + " (no title, unrecognized ID format)"
+	}
 }
 
 func collectNotesToDelete(joplinNotes []joplin.Note, localTimestamps []string) []joplin.Note {

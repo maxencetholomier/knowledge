@@ -12,6 +12,9 @@ If the information you're searching for is not present here, try calling the hel
 kl [command] --help
 ```
 
+Every confirmation prompt that lists items accepts `e`: the list opens in `$EDITOR`, and only the lines you keep
+are applied. `anki merge` pushes whole decks, so it refuses to skip a note in a deck it pushes.
+
 ## Table of Content
 
 - [Core](#core)

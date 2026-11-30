@@ -65,8 +65,9 @@ Imported notes are appended to the anki_export_<deck> file of their deck. Anki m
 			return nil
 		}
 
-		if !confirmAnkiImport(imports) {
-			return nil
+		imports, err = selectAnkiImports(imports)
+		if err != nil || len(imports) == 0 {
+			return err
 		}
 
 		return applyAnkiImports(collectionPath, imports, deckFiles)
@@ -107,8 +108,9 @@ func collectAnkiImports(notes []anki.CollectionNote) []ankiImport {
 	return imports
 }
 
-func confirmAnkiImport(imports []ankiImport) bool {
+func selectAnkiImports(imports []ankiImport) ([]ankiImport, error) {
 	fmt.Printf("Will import %d note(s) from Anki:\n", len(imports))
+	var lines []string
 	for _, imp := range imports {
 		var notes []string
 		if imp.adopt {
@@ -121,15 +123,18 @@ func confirmAnkiImport(imports []ankiImport) bool {
 		if len(notes) > 0 {
 			suffix = " [" + strings.Join(notes, ", ") + "]"
 		}
-		fmt.Printf("  • %s - %s (deck: %s)%s\n", imp.timestamp, imp.note.Front, imp.note.Deck, suffix)
+		lines = append(lines, fmt.Sprintf("%s - %s (deck: %s)%s", imp.timestamp, imp.note.Front, imp.note.Deck, suffix))
 	}
 
-	confirmed, err := confirm("Proceed with import?")
-	if err != nil || !confirmed {
-		fmt.Println("Import cancelled.")
-		return false
+	printBullets(lines)
+	selected, err := selectItems("Proceed with import?", imports, lines)
+	if err != nil {
+		return nil, err
 	}
-	return true
+	if len(selected) == 0 {
+		fmt.Println("Import cancelled.")
+	}
+	return selected, nil
 }
 
 func applyAnkiImports(collectionPath string, imports []ankiImport, deckFiles []deckFile) error {
