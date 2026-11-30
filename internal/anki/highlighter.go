@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"html"
 
+	"github.com/alecthomas/chroma/v2"
 	chromahtml "github.com/alecthomas/chroma/v2/formatters/html"
 	"github.com/alecthomas/chroma/v2/lexers"
 	"github.com/alecthomas/chroma/v2/styles"
@@ -15,8 +16,8 @@ func HighlightCodeBlock(code, language string) string {
 		lexer = lexers.Fallback
 	}
 
-	style := styles.Get("github")
-	if style == nil {
+	style, err := styles.Get("github").Builder().Add(chroma.Error, "noinherit").Build()
+	if err != nil {
 		style = styles.Fallback
 	}
 
